@@ -5,7 +5,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SLAY AWARDS 💜</title>
-
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
@@ -40,15 +39,16 @@ input{
 }
 .person span{overflow-wrap:anywhere}
 #admin{display:none}
-#nameGate{
- position:fixed;inset:0;z-index:9999;
- background:linear-gradient(145deg,#160b2c,#54258a);
- display:flex;align-items:center;justify-content:center;padding:20px
-}
+#adminLogin{display:none}
 .register-box{
  background:#2b1948;border:1px solid #a65aff;
  border-radius:22px;padding:30px 20px;text-align:center;
  width:100%;max-width:380px
+}
+#nameGate{
+ position:fixed;inset:0;z-index:9999;
+ background:linear-gradient(145deg,#160b2c,#54258a);
+ display:flex;align-items:center;justify-content:center;padding:20px
 }
 .register-box h1{color:#e5c4ff}
 .register-box p{color:#d8b8fa}
@@ -56,6 +56,7 @@ input{
 .register-box button{width:100%}
 .muted{color:#c9a8ed;font-size:13px}
 .status{color:#e5c4ff;overflow-wrap:anywhere}
+.admin-actions{display:flex;gap:8px;flex-wrap:wrap}
 </style>
 </head>
 
@@ -84,7 +85,7 @@ input{
 
 <div class="card">
  <h2>👑 Результаты</h2>
- <div id="results">Загрузка результатов...</div>
+ <div id="results">Загрузка...</div>
 </div>
 
 <div class="card">
@@ -102,17 +103,28 @@ input{
 
 <div class="card">
  <h2>⚙️ Создатель</h2>
- <button onclick="showAdmin()">Открыть панель</button>
+ <button onclick="toggleAdminLogin()">Открыть панель создателя</button>
+
+ <div id="adminLogin">
+  <p>Введи пароль создателя:</p>
+  <input id="adminPassword" type="password" maxlength="200" placeholder="Пароль">
+  <button onclick="loginAdmin()">Войти</button>
+  <p id="adminLoginStatus" class="muted"></p>
+ </div>
 
  <div id="admin">
   <h3>Управление номинациями</h3>
-  <p class="muted">
-   Изменения номинаций в этой версии сохраняются только в браузере создателя.
-  </p>
+  <p class="muted">Изменения сохраняются в общей базе Supabase.</p>
+
   <div id="manage"></div>
+
+  <h3>Добавить номинацию</h3>
   <input id="nom" maxlength="100" placeholder="Название номинации">
-  <input id="people" placeholder="Кандидаты через запятую">
+  <input id="people" maxlength="1000" placeholder="Кандидаты через запятую">
   <button onclick="addNom()">Добавить номинацию</button>
+
+  <p id="adminStatus" class="muted"></p>
+  <button onclick="logoutAdmin()">Выйти из панели</button>
  </div>
 </div>
 
@@ -122,7 +134,6 @@ input{
 </main>
 
 <script>
-// НАСТРОЙКИ SUPABASE
 const SUPABASE_URL = "https://vfqwdogihuccsklhefna.supabase.co";
 const SUPABASE_KEY = "sb_publishable_j5VsvNZNquKPCc5WoLm75g_w3MLhfKX";
 
@@ -131,7 +142,6 @@ const db = window.supabase.createClient(
  SUPABASE_KEY
 );
 
-// Начальные номинации
 const defaultData = [
  {
   id:"style",
@@ -150,15 +160,10 @@ const defaultData = [
  }
 ];
 
-let data = JSON.parse(localStorage.getItem("slayData"));
-
-if(!Array.isArray(data)){
- data = defaultData;
- localStorage.setItem("slayData",JSON.stringify(data));
-}
-
+let data = [];
 let votesData = [];
 let suggestionsData = [];
+let adminToken = sessionStorage.getItem("slayAdminToken");
 
 let voterId = localStorage.getItem("slayVoterId");
 
@@ -177,12 +182,15 @@ function escapeHTML(s){
  }[c]));
 }
 
+function setStatus(id,message){
+ document.getElementById(id).textContent = message;
+}
+
 function registerVisitor(){
  const name = document.getElementById("visitorName").value.trim();
 
  if(name.length < 2){
-  document.getElementById("registerError").textContent =
-   "Введи имя (минимум 2 символа)";
+  setStatus("registerError","Введи имя (минимум 2 символа)");
   return;
  }
 
@@ -200,16 +208,36 @@ function checkRegistration(){
  }
 }
 
-function save(){
- localStorage.setItem("slayData",JSON.stringify(data));
- render();
-}
-
 function hasVoted(nominationId){
  return votesData.some(v =>
   v.nomination_id === nominationId &&
   v.voter_id === voterId
  );
+}
+
+async function loadNominations(){
+ const {data:rows,error} = await db
+  .from("nominations")
+  .select("id,name,candidates")
+  .order("created_at",{ascending:true});
+
+ if(error){
+  console.error(error);
+  setStatus("connection","Не удалось загрузить номинации.");
+  return;
+ }
+
+ if(rows && rows.length){
+  data = rows.map(n=>({
+   id:n.id,
+   name:n.name,
+   people:Array.isArray(n.candidates) ? n.candidates : []
+  }));
+ }else{
+  data = defaultData.map(n=>({...n,people:[...n.people]}));
+ }
+
+ render();
 }
 
 async function loadVotes(){
@@ -219,14 +247,12 @@ async function loadVotes(){
 
  if(error){
   console.error(error);
-  document.getElementById("connection").textContent =
-   "Не удалось загрузить голоса. Проверь настройки Supabase.";
+  setStatus("connection","Ошибка загрузки голосов. Проверь Supabase.");
   return;
  }
 
  votesData = rows || [];
- document.getElementById("connection").textContent =
-  "💜 Подключено к голосованию";
+ setStatus("connection","💜 Подключено к голосованию");
  render();
 }
 
@@ -253,13 +279,9 @@ async function vote(i,j){
  if(!nomination || hasVoted(nomination.id)) return;
 
  const candidate = nomination.people[j];
-
  if(!candidate) return;
 
- const button = document.querySelector(
-  `[data-vote="${i}-${j}"]`
- );
-
+ const button = document.querySelector(`[data-vote="${i}-${j}"]`);
  if(button) button.disabled = true;
 
  const {error} = await db
@@ -302,14 +324,11 @@ async function sendSuggestion(){
 
  const {error} = await db
   .from("suggestions")
-  .insert({
-   name:name,
-   author:author
-  });
+  .insert({name:name,author:author});
 
  if(error){
   console.error(error);
-  status.textContent = "Не удалось отправить. Проверь таблицу suggestions в Supabase.";
+  status.textContent = "Не удалось отправить предложение.";
   return;
  }
 
@@ -356,7 +375,6 @@ function render(){
 
  document.getElementById("results").innerHTML = data.map(n=>{
   const counts = {};
-
   n.people.forEach(p=>counts[p]=0);
 
   votesData
@@ -377,27 +395,115 @@ function render(){
   `;
  }).join("");
 
- document.getElementById("manage").innerHTML = data.map((n,i)=>`
+ renderManage();
+}
+
+function renderManage(){
+ if(!adminToken) return;
+
+ document.getElementById("manage").innerHTML = data.map(n=>`
   <div class="person">
    <span>${escapeHTML(n.name)}</span>
-   <button onclick="deleteNom(${i})">🗑 Удалить</button>
+   <button onclick="deleteNom('${encodeURIComponent(n.id)}')">
+    🗑 Удалить
+   </button>
   </div>
  `).join("");
 }
 
-function showAdmin(){
- const a = document.getElementById("admin");
- a.style.display = a.style.display==="block" ? "none" : "block";
+function toggleAdminLogin(){
+ if(adminToken){
+  document.getElementById("admin").style.display = "block";
+  return;
+ }
+
+ const box = document.getElementById("adminLogin");
+ box.style.display = box.style.display === "block" ? "none" : "block";
 }
 
-function deleteNom(i){
- if(!confirm("Удалить эту номинацию?")) return;
+async function loginAdmin(){
+ const password = document.getElementById("adminPassword").value;
+ const status = document.getElementById("adminLoginStatus");
 
- data.splice(i,1);
- save();
+ if(!password){
+  status.textContent = "Введи пароль.";
+  return;
+ }
+
+ status.textContent = "Проверяем пароль...";
+
+ const {data:result,error} = await db.functions.invoke("admin-login",{
+  body:{password}
+ });
+
+ document.getElementById("adminPassword").value = "";
+
+ if(error || !result || !result.success || !result.token){
+  console.error(error);
+  status.textContent = "Не удалось войти. Проверь пароль и функцию admin-login.";
+  return;
+ }
+
+ adminToken = result.token;
+ sessionStorage.setItem("slayAdminToken",adminToken);
+
+ document.getElementById("adminLogin").style.display = "none";
+ document.getElementById("admin").style.display = "block";
+
+ status.textContent = "";
+
+ await loadNominations();
+
+ // Если общая таблица пустая, создаём в ней стартовые номинации
+ if(data.length === defaultData.length &&
+    data.every((n,i)=>n.id === defaultData[i].id)){
+  const {data:rows} = await db
+   .from("nominations")
+   .select("id")
+   .limit(1);
+
+  if(!rows || rows.length === 0){
+   for(const nomination of defaultData){
+    const result = await adminAction("save",{
+     id:nomination.id,
+     name:nomination.name,
+     candidates:nomination.people
+    });
+
+    if(!result) break;
+   }
+   await loadNominations();
+  }
+ }
+
+ renderManage();
+ setStatus("adminStatus","Ты вошёл(ла) как создатель 💜");
 }
 
-function addNom(){
+async function adminAction(action,nomination){
+ const {data:result,error} = await db.functions.invoke(
+  "admin-nominations",
+  {
+   body:{
+    token:adminToken,
+    action:action,
+    nomination:nomination
+   }
+  }
+ );
+
+ if(error || !result || !result.success){
+  console.error(error,result);
+  setStatus("adminStatus",
+   result?.error || "Ошибка. Возможно, нужно войти заново."
+  );
+  return false;
+ }
+
+ return true;
+}
+
+async function addNom(){
  const name = document.getElementById("nom").value.trim();
 
  const people = document.getElementById("people")
@@ -410,31 +516,64 @@ function addNom(){
   return;
  }
 
- const id = "custom-" + crypto.randomUUID();
+ if(people.length > 50 || people.some(p=>p.length > 100)){
+  alert("Можно добавить до 50 кандидатов, не более 100 символов каждый.");
+  return;
+ }
 
- data.push({
-  id:id,
+ const nomination = {
+  id:"custom-" + crypto.randomUUID(),
   name:name,
-  people:people
- });
+  candidates:people
+ };
+
+ setStatus("adminStatus","Сохраняем номинацию...");
+
+ const success = await adminAction("save",nomination);
+
+ if(!success) return;
 
  document.getElementById("nom").value = "";
  document.getElementById("people").value = "";
 
- save();
+ setStatus("adminStatus","Номинация добавлена! 💜");
+ await loadNominations();
+}
+
+async function deleteNom(encodedId){
+ const id = decodeURIComponent(encodedId);
+
+ if(!confirm("Удалить эту номинацию?")) return;
+
+ setStatus("adminStatus","Удаляем...");
+
+ const success = await adminAction("delete",{id});
+
+ if(!success) return;
+
+ setStatus("adminStatus","Номинация удалена.");
+ await loadNominations();
+}
+
+function logoutAdmin(){
+ adminToken = null;
+ sessionStorage.removeItem("slayAdminToken");
+ document.getElementById("admin").style.display = "none";
+ document.getElementById("adminLogin").style.display = "none";
+ setStatus("adminStatus","");
 }
 
 checkRegistration();
-render();
+
+loadNominations();
 loadVotes();
 loadSuggestions();
 
-// Обновляем результаты и предложения периодически
 setInterval(()=>{
+ loadNominations();
  loadVotes();
  loadSuggestions();
 },15000);
-
 </script>
 </body>
 </html>
