@@ -8,75 +8,118 @@
 <style>
 *{box-sizing:border-box}
 body{
- margin:0;padding:24px 16px;
- font-family:Arial,sans-serif;
+ margin:0;padding:24px 16px;font-family:Arial,sans-serif;
  background:linear-gradient(145deg,#160b2c,#402078,#170c30);
  color:white;min-height:100vh
 }
 main{max-width:650px;margin:auto}
 header{text-align:center;padding:35px 10px}
-h1{font-size:38px;color:#e5c4ff}
+h1{font-size:34px;color:#e5c4ff}
 header p{color:#d8b8fa}
 .card{
- background:#2b1948;padding:20px;
- border:1px solid #7651a0;
+ background:#2b1948;padding:20px;border:1px solid #7651a0;
  border-radius:18px;margin:16px 0
 }
 h2{color:#e6caff}
 button{
- background:#a65aff;color:white;border:0;
- border-radius:12px;padding:12px 17px;
- cursor:pointer;font-weight:bold
+ background:#a65aff;color:white;border:0;border-radius:12px;
+ padding:12px 17px;cursor:pointer;font-weight:bold
 }
 button:hover{background:#bd83ff}
+button:disabled{opacity:.5;cursor:not-allowed}
 input{
- width:100%;padding:13px;border-radius:10px;
- border:0;margin:7px 0
+ width:100%;padding:13px;border-radius:10px;border:0;margin:7px 0
 }
 .person{
- display:flex;justify-content:space-between;
- align-items:center;gap:10px;
- background:#432b65;padding:12px;
+ display:flex;justify-content:space-between;align-items:center;
+ gap:10px;background:#432b65;padding:12px;
  border-radius:12px;margin:9px 0
 }
-small{color:#d4b8ef}
 #admin{display:none}
+#nameGate{
+ position:fixed;inset:0;z-index:9999;
+ background:linear-gradient(145deg,#160b2c,#54258a);
+ display:flex;align-items:center;justify-content:center;padding:20px
+}
+.register-box{
+ background:#2b1948;border:1px solid #a65aff;
+ border-radius:22px;padding:30px 20px;text-align:center;
+ width:100%;max-width:380px
+}
+.register-box h1{color:#e5c4ff}
+.register-box p{color:#d8b8fa}
+.register-box input{margin:15px 0}
+.register-box button{width:100%}
 </style>
 </head>
 <body>
+
+<div id="nameGate">
+ <div class="register-box">
+  <h1>💜 SLAY AWARDS</h1>
+  <h2>Добро пожаловать!</h2>
+  <p>Введи своё имя для голосования</p>
+  <input id="visitorName" maxlength="24" placeholder="Твоё имя...">
+  <button onclick="registerVisitor()">Зарегистрироваться 💜</button>
+  <p id="registerError"></p>
+ </div>
+</div>
+
 <main>
 <header>
-<h1>✦ SLAY AWARDS ✦</h1>
-<p>ТВОЙ ГОЛОС РЕШАЕТ 💜</p>
+ <h1>✦ SLAY AWARDS ✦</h1>
+ <p>ТВОЙ ГОЛОС РЕШАЕТ 💜</p>
+ <p id="welcome"></p>
 </header>
 
 <div id="polls"></div>
 
 <div class="card">
-<h2>👑 Результаты</h2>
-<div id="results"></div>
+ <h2>👑 Результаты</h2>
+ <div id="results"></div>
 </div>
 
 <div class="card">
-<h2>⚙️ Создатель</h2>
-<button onclick="showAdmin()">Открыть панель</button>
-<div id="admin">
-<input id="nom" placeholder="Название номинации">
-<input id="people" placeholder="Кандидаты через запятую">
-<button onclick="addNom()">Добавить номинацию</button>
+ <h2>⚙️ Создатель</h2>
+ <button onclick="showAdmin()">Открыть панель</button>
+ <div id="admin">
+  <h3>Управление номинациями</h3>
+  <div id="manage"></div>
+  <input id="nom" placeholder="Название номинации">
+  <input id="people" placeholder="Кандидаты через запятую">
+  <button onclick="addNom()">Добавить номинацию</button>
+ </div>
 </div>
-</div>
+
 <p style="text-align:center;color:#c9a8ed">SLAY AWARDS • Made with 💜</p>
 </main>
 
 <script>
 let data=JSON.parse(localStorage.getItem('slayData'))||[
-{name:"Самый стильный",people:["Кандидат №1","Кандидат №2"],votes:{}},
-{name:"Главный Slay",people:["Кандидат №1","Кандидат №2"],votes:{}},
-{name:"Самый смешной",people:["Кандидат №1","Кандидат №2"],votes:{}}
+ {name:"Самый стильный",people:["Кандидат №1","Кандидат №2"],votes:{}},
+ {name:"Главный Slay",people:["Кандидат №1","Кандидат №2"],votes:{}},
+ {name:"Самый смешной",people:["Кандидат №1","Кандидат №2"],votes:{}}
 ];
 
 let voted=JSON.parse(localStorage.getItem('slayVoted'))||[];
+
+function registerVisitor(){
+ let name=document.getElementById('visitorName').value.trim();
+ if(name.length<2){
+  document.getElementById('registerError').textContent="Введи имя (минимум 2 символа)";
+  return;
+ }
+ localStorage.setItem('slayVisitorName',name);
+ checkRegistration();
+}
+
+function checkRegistration(){
+ let name=localStorage.getItem('slayVisitorName');
+ if(name){
+  document.getElementById('nameGate').style.display='none';
+  document.getElementById('welcome').textContent="Добро пожаловать, "+name+"! 💜";
+ }
+}
 
 function save(){
  localStorage.setItem('slayData',JSON.stringify(data));
@@ -88,25 +131,38 @@ function render(){
  document.getElementById('polls').innerHTML=data.map((n,i)=>`
  <div class="card">
  <h2>💜 ${n.name}</h2>
- ${n.people.map(p=>`
+ ${n.people.map((p,j)=>`
  <div class="person">
- <span>${p}</span>
+ <span>${escapeHTML(p)}</span>
  <button ${voted.includes(i)?'disabled':''}
- onclick="vote(${i},'${p.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">
+ onclick="vote(${i},${j})">
  ${voted.includes(i)?'Учтено ✓':'Голосовать'}
  </button>
  </div>`).join('')}
  </div>`).join('');
 
  document.getElementById('results').innerHTML=data.map(n=>`
- <div class="card">
- <b>${n.name}</b>
- ${n.people.map(p=>`<p>${p} — ${n.votes[p]||0} голосов</p>`).join('')}
+ <div>
+ <b>${escapeHTML(n.name)}</b>
+ ${n.people.map(p=>`<p>${escapeHTML(p)} — ${n.votes[p]||0} голосов</p>`).join('')}
+ </div>`).join('');
+
+ document.getElementById('manage').innerHTML=data.map((n,i)=>`
+ <div class="person">
+ <span>${escapeHTML(n.name)}</span>
+ <button onclick="deleteNom(${i})">🗑 Удалить</button>
  </div>`).join('');
 }
 
-function vote(i,p){
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+ }[c]));
+}
+
+function vote(i,j){
  if(voted.includes(i))return;
+ let p=data[i].people[j];
  data[i].votes[p]=(data[i].votes[p]||0)+1;
  voted.push(i);
  save();
@@ -115,6 +171,13 @@ function vote(i,p){
 function showAdmin(){
  let a=document.getElementById('admin');
  a.style.display=a.style.display==='block'?'none':'block';
+}
+
+function deleteNom(i){
+ if(!confirm('Удалить эту номинацию?'))return;
+ data.splice(i,1);
+ voted=voted.filter(x=>x!==i).map(x=>x>i?x-1:x);
+ save();
 }
 
 function addNom(){
@@ -127,7 +190,9 @@ function addNom(){
  save();
 }
 
+checkRegistration();
 render();
 </script>
 </body>
 </html>
+
