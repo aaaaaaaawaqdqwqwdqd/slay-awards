@@ -1,0 +1,133 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SLAY AWARDS 💜</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:24px 16px;
+ font-family:Arial,sans-serif;
+ background:linear-gradient(145deg,#160b2c,#402078,#170c30);
+ color:white;min-height:100vh
+}
+main{max-width:650px;margin:auto}
+header{text-align:center;padding:35px 10px}
+h1{font-size:38px;color:#e5c4ff}
+header p{color:#d8b8fa}
+.card{
+ background:#2b1948;padding:20px;
+ border:1px solid #7651a0;
+ border-radius:18px;margin:16px 0
+}
+h2{color:#e6caff}
+button{
+ background:#a65aff;color:white;border:0;
+ border-radius:12px;padding:12px 17px;
+ cursor:pointer;font-weight:bold
+}
+button:hover{background:#bd83ff}
+input{
+ width:100%;padding:13px;border-radius:10px;
+ border:0;margin:7px 0
+}
+.person{
+ display:flex;justify-content:space-between;
+ align-items:center;gap:10px;
+ background:#432b65;padding:12px;
+ border-radius:12px;margin:9px 0
+}
+small{color:#d4b8ef}
+#admin{display:none}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>✦ SLAY AWARDS ✦</h1>
+<p>ТВОЙ ГОЛОС РЕШАЕТ 💜</p>
+</header>
+
+<div id="polls"></div>
+
+<div class="card">
+<h2>👑 Результаты</h2>
+<div id="results"></div>
+</div>
+
+<div class="card">
+<h2>⚙️ Создатель</h2>
+<button onclick="showAdmin()">Открыть панель</button>
+<div id="admin">
+<input id="nom" placeholder="Название номинации">
+<input id="people" placeholder="Кандидаты через запятую">
+<button onclick="addNom()">Добавить номинацию</button>
+</div>
+</div>
+<p style="text-align:center;color:#c9a8ed">SLAY AWARDS • Made with 💜</p>
+</main>
+
+<script>
+let data=JSON.parse(localStorage.getItem('slayData'))||[
+{name:"Самый стильный",people:["Кандидат №1","Кандидат №2"],votes:{}},
+{name:"Главный Slay",people:["Кандидат №1","Кандидат №2"],votes:{}},
+{name:"Самый смешной",people:["Кандидат №1","Кандидат №2"],votes:{}}
+];
+
+let voted=JSON.parse(localStorage.getItem('slayVoted'))||[];
+
+function save(){
+ localStorage.setItem('slayData',JSON.stringify(data));
+ localStorage.setItem('slayVoted',JSON.stringify(voted));
+ render();
+}
+
+function render(){
+ document.getElementById('polls').innerHTML=data.map((n,i)=>`
+ <div class="card">
+ <h2>💜 ${n.name}</h2>
+ ${n.people.map(p=>`
+ <div class="person">
+ <span>${p}</span>
+ <button ${voted.includes(i)?'disabled':''}
+ onclick="vote(${i},'${p.replace(/\\/g,'\\\\').replace(/'/g,"\\'")}')">
+ ${voted.includes(i)?'Учтено ✓':'Голосовать'}
+ </button>
+ </div>`).join('')}
+ </div>`).join('');
+
+ document.getElementById('results').innerHTML=data.map(n=>`
+ <div class="card">
+ <b>${n.name}</b>
+ ${n.people.map(p=>`<p>${p} — ${n.votes[p]||0} голосов</p>`).join('')}
+ </div>`).join('');
+}
+
+function vote(i,p){
+ if(voted.includes(i))return;
+ data[i].votes[p]=(data[i].votes[p]||0)+1;
+ voted.push(i);
+ save();
+}
+
+function showAdmin(){
+ let a=document.getElementById('admin');
+ a.style.display=a.style.display==='block'?'none':'block';
+}
+
+function addNom(){
+ let name=document.getElementById('nom').value.trim();
+ let people=document.getElementById('people').value.split(',').map(x=>x.trim()).filter(Boolean);
+ if(!name||!people.length)return alert('Заполни оба поля!');
+ data.push({name,people,votes:{}});
+ document.getElementById('nom').value='';
+ document.getElementById('people').value='';
+ save();
+}
+
+render();
+</script>
+</body>
+</html>
