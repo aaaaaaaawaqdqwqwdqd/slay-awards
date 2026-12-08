@@ -5,6 +5,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SLAY AWARDS 💜</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
 *{box-sizing:border-box}
 body{
@@ -35,6 +38,7 @@ input{
  gap:10px;background:#432b65;padding:12px;
  border-radius:12px;margin:9px 0
 }
+.person span{overflow-wrap:anywhere}
 #admin{display:none}
 #nameGate{
  position:fixed;inset:0;z-index:9999;
@@ -50,8 +54,11 @@ input{
 .register-box p{color:#d8b8fa}
 .register-box input{margin:15px 0}
 .register-box button{width:100%}
+.muted{color:#c9a8ed;font-size:13px}
+.status{color:#e5c4ff;overflow-wrap:anywhere}
 </style>
 </head>
+
 <body>
 
 <div id="nameGate">
@@ -60,7 +67,7 @@ input{
   <h2>Добро пожаловать!</h2>
   <p>Введи своё имя для голосования</p>
   <input id="visitorName" maxlength="24" placeholder="Твоё имя...">
-  <button onclick="registerVisitor()">Зарегистрироваться 💜</button>
+  <button onclick="registerVisitor()">Продолжить 💜</button>
   <p id="registerError"></p>
  </div>
 </div>
@@ -70,129 +77,364 @@ input{
  <h1>✦ SLAY AWARDS ✦</h1>
  <p>ТВОЙ ГОЛОС РЕШАЕТ 💜</p>
  <p id="welcome"></p>
+ <p id="connection" class="status">Подключение...</p>
 </header>
 
 <div id="polls"></div>
 
 <div class="card">
  <h2>👑 Результаты</h2>
- <div id="results"></div>
+ <div id="results">Загрузка результатов...</div>
+</div>
+
+<div class="card">
+ <h2>💌 Предложить номинацию</h2>
+ <p>Придумай номинацию, которую хотелось бы увидеть на SLAY AWARDS!</p>
+ <input id="suggestionName" maxlength="80" placeholder="Название номинации">
+ <button onclick="sendSuggestion()">Отправить предложение 💜</button>
+ <p id="suggestionStatus" class="muted"></p>
+</div>
+
+<div class="card">
+ <h2>💡 Предложения участников</h2>
+ <div id="suggestions">Загрузка...</div>
 </div>
 
 <div class="card">
  <h2>⚙️ Создатель</h2>
  <button onclick="showAdmin()">Открыть панель</button>
+
  <div id="admin">
   <h3>Управление номинациями</h3>
+  <p class="muted">
+   Изменения номинаций в этой версии сохраняются только в браузере создателя.
+  </p>
   <div id="manage"></div>
-  <input id="nom" placeholder="Название номинации">
+  <input id="nom" maxlength="100" placeholder="Название номинации">
   <input id="people" placeholder="Кандидаты через запятую">
   <button onclick="addNom()">Добавить номинацию</button>
  </div>
 </div>
 
-<p style="text-align:center;color:#c9a8ed">SLAY AWARDS • Made with 💜</p>
+<p style="text-align:center;color:#c9a8ed">
+ SLAY AWARDS • Made with 💜
+</p>
 </main>
 
 <script>
-let data=JSON.parse(localStorage.getItem('slayData'))||[
- {name:"Самый стильный",people:["Кандидат №1","Кандидат №2"],votes:{}},
- {name:"Главный Slay",people:["Кандидат №1","Кандидат №2"],votes:{}},
- {name:"Самый смешной",people:["Кандидат №1","Кандидат №2"],votes:{}}
+// НАСТРОЙКИ SUPABASE
+const SUPABASE_URL = "https://vfqwdogihuccsklhefna.supabase.co";
+const SUPABASE_KEY = "sb_publishable_j5VsvNZNquKPCc5WoLm75g_w3MLhfKX";
+
+const db = window.supabase.createClient(
+ SUPABASE_URL,
+ SUPABASE_KEY
+);
+
+// Начальные номинации
+const defaultData = [
+ {
+  id:"style",
+  name:"Самый стильный",
+  people:["Кандидат №1","Кандидат №2"]
+ },
+ {
+  id:"slay",
+  name:"Главный Slay",
+  people:["Кандидат №1","Кандидат №2"]
+ },
+ {
+  id:"funny",
+  name:"Самый смешной",
+  people:["Кандидат №1","Кандидат №2"]
+ }
 ];
 
-let voted=JSON.parse(localStorage.getItem('slayVoted'))||[];
+let data = JSON.parse(localStorage.getItem("slayData"));
 
-function registerVisitor(){
- let name=document.getElementById('visitorName').value.trim();
- if(name.length<2){
-  document.getElementById('registerError').textContent="Введи имя (минимум 2 символа)";
-  return;
- }
- localStorage.setItem('slayVisitorName',name);
- checkRegistration();
+if(!Array.isArray(data)){
+ data = defaultData;
+ localStorage.setItem("slayData",JSON.stringify(data));
 }
 
-function checkRegistration(){
- let name=localStorage.getItem('slayVisitorName');
- if(name){
-  document.getElementById('nameGate').style.display='none';
-  document.getElementById('welcome').textContent="Добро пожаловать, "+name+"! 💜";
- }
-}
+let votesData = [];
+let suggestionsData = [];
 
-function save(){
- localStorage.setItem('slayData',JSON.stringify(data));
- localStorage.setItem('slayVoted',JSON.stringify(voted));
- render();
-}
+let voterId = localStorage.getItem("slayVoterId");
 
-function render(){
- document.getElementById('polls').innerHTML=data.map((n,i)=>`
- <div class="card">
- <h2>💜 ${n.name}</h2>
- ${n.people.map((p,j)=>`
- <div class="person">
- <span>${escapeHTML(p)}</span>
- <button ${voted.includes(i)?'disabled':''}
- onclick="vote(${i},${j})">
- ${voted.includes(i)?'Учтено ✓':'Голосовать'}
- </button>
- </div>`).join('')}
- </div>`).join('');
-
- document.getElementById('results').innerHTML=data.map(n=>`
- <div>
- <b>${escapeHTML(n.name)}</b>
- ${n.people.map(p=>`<p>${escapeHTML(p)} — ${n.votes[p]||0} голосов</p>`).join('')}
- </div>`).join('');
-
- document.getElementById('manage').innerHTML=data.map((n,i)=>`
- <div class="person">
- <span>${escapeHTML(n.name)}</span>
- <button onclick="deleteNom(${i})">🗑 Удалить</button>
- </div>`).join('');
+if(!voterId){
+ voterId = crypto.randomUUID();
+ localStorage.setItem("slayVoterId",voterId);
 }
 
 function escapeHTML(s){
  return String(s).replace(/[&<>"']/g,c=>({
- '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
  }[c]));
 }
 
-function vote(i,j){
- if(voted.includes(i))return;
- let p=data[i].people[j];
- data[i].votes[p]=(data[i].votes[p]||0)+1;
- voted.push(i);
- save();
+function registerVisitor(){
+ const name = document.getElementById("visitorName").value.trim();
+
+ if(name.length < 2){
+  document.getElementById("registerError").textContent =
+   "Введи имя (минимум 2 символа)";
+  return;
+ }
+
+ localStorage.setItem("slayVisitorName",name);
+ checkRegistration();
+}
+
+function checkRegistration(){
+ const name = localStorage.getItem("slayVisitorName");
+
+ if(name){
+  document.getElementById("nameGate").style.display = "none";
+  document.getElementById("welcome").textContent =
+   "Добро пожаловать, "+name+"! 💜";
+ }
+}
+
+function save(){
+ localStorage.setItem("slayData",JSON.stringify(data));
+ render();
+}
+
+function hasVoted(nominationId){
+ return votesData.some(v =>
+  v.nomination_id === nominationId &&
+  v.voter_id === voterId
+ );
+}
+
+async function loadVotes(){
+ const {data:rows,error} = await db
+  .from("votes")
+  .select("nomination_id,candidate,voter_id");
+
+ if(error){
+  console.error(error);
+  document.getElementById("connection").textContent =
+   "Не удалось загрузить голоса. Проверь настройки Supabase.";
+  return;
+ }
+
+ votesData = rows || [];
+ document.getElementById("connection").textContent =
+  "💜 Подключено к голосованию";
+ render();
+}
+
+async function loadSuggestions(){
+ const {data:rows,error} = await db
+  .from("suggestions")
+  .select("id,name,author,created_at")
+  .order("created_at",{ascending:false});
+
+ if(error){
+  console.error(error);
+  document.getElementById("suggestions").textContent =
+   "Не удалось загрузить предложения.";
+  return;
+ }
+
+ suggestionsData = rows || [];
+ renderSuggestions();
+}
+
+async function vote(i,j){
+ const nomination = data[i];
+
+ if(!nomination || hasVoted(nomination.id)) return;
+
+ const candidate = nomination.people[j];
+
+ if(!candidate) return;
+
+ const button = document.querySelector(
+  `[data-vote="${i}-${j}"]`
+ );
+
+ if(button) button.disabled = true;
+
+ const {error} = await db
+  .from("votes")
+  .insert({
+   nomination_id:nomination.id,
+   candidate:candidate,
+   voter_id:voterId
+  });
+
+ if(error){
+  alert(
+   error.code === "23505"
+    ? "Ты уже голосовал(а) в этой номинации!"
+    : "Не удалось отправить голос. Попробуй ещё раз."
+  );
+  await loadVotes();
+  return;
+ }
+
+ await loadVotes();
+}
+
+async function sendSuggestion(){
+ const name = document.getElementById("suggestionName").value.trim();
+ const author = localStorage.getItem("slayVisitorName");
+
+ if(name.length < 2){
+  alert("Название должно содержать минимум 2 символа!");
+  return;
+ }
+
+ if(!author){
+  alert("Сначала введи своё имя!");
+  return;
+ }
+
+ const status = document.getElementById("suggestionStatus");
+ status.textContent = "Отправляем...";
+
+ const {error} = await db
+  .from("suggestions")
+  .insert({
+   name:name,
+   author:author
+  });
+
+ if(error){
+  console.error(error);
+  status.textContent = "Не удалось отправить. Проверь таблицу suggestions в Supabase.";
+  return;
+ }
+
+ document.getElementById("suggestionName").value = "";
+ status.textContent = "Предложение отправлено! 💜";
+ await loadSuggestions();
+}
+
+function renderSuggestions(){
+ const box = document.getElementById("suggestions");
+
+ if(!suggestionsData.length){
+  box.textContent = "Пока предложений нет 💜";
+  return;
+ }
+
+ box.innerHTML = suggestionsData.map(s=>`
+  <div class="person">
+   <div>
+    <b>${escapeHTML(s.name)}</b>
+    <div class="muted">От: ${escapeHTML(s.author)}</div>
+   </div>
+  </div>
+ `).join("");
+}
+
+function render(){
+ document.getElementById("polls").innerHTML = data.map((n,i)=>`
+  <div class="card">
+   <h2>💜 ${escapeHTML(n.name)}</h2>
+   ${n.people.map((p,j)=>`
+    <div class="person">
+     <span>${escapeHTML(p)}</span>
+     <button
+      data-vote="${i}-${j}"
+      ${hasVoted(n.id) ? "disabled" : ""}
+      onclick="vote(${i},${j})">
+      ${hasVoted(n.id) ? "Учтено ✓" : "Голосовать"}
+     </button>
+    </div>
+   `).join("")}
+  </div>
+ `).join("");
+
+ document.getElementById("results").innerHTML = data.map(n=>{
+  const counts = {};
+
+  n.people.forEach(p=>counts[p]=0);
+
+  votesData
+   .filter(v=>v.nomination_id===n.id)
+   .forEach(v=>{
+    if(counts[v.candidate] !== undefined){
+     counts[v.candidate]++;
+    }
+   });
+
+  return `
+   <div>
+    <b>${escapeHTML(n.name)}</b>
+    ${n.people.map(p=>`
+     <p>${escapeHTML(p)} — ${counts[p] || 0} голосов</p>
+    `).join("")}
+   </div>
+  `;
+ }).join("");
+
+ document.getElementById("manage").innerHTML = data.map((n,i)=>`
+  <div class="person">
+   <span>${escapeHTML(n.name)}</span>
+   <button onclick="deleteNom(${i})">🗑 Удалить</button>
+  </div>
+ `).join("");
 }
 
 function showAdmin(){
- let a=document.getElementById('admin');
- a.style.display=a.style.display==='block'?'none':'block';
+ const a = document.getElementById("admin");
+ a.style.display = a.style.display==="block" ? "none" : "block";
 }
 
 function deleteNom(i){
- if(!confirm('Удалить эту номинацию?'))return;
+ if(!confirm("Удалить эту номинацию?")) return;
+
  data.splice(i,1);
- voted=voted.filter(x=>x!==i).map(x=>x>i?x-1:x);
  save();
 }
 
 function addNom(){
- let name=document.getElementById('nom').value.trim();
- let people=document.getElementById('people').value.split(',').map(x=>x.trim()).filter(Boolean);
- if(!name||!people.length)return alert('Заполни оба поля!');
- data.push({name,people,votes:{}});
- document.getElementById('nom').value='';
- document.getElementById('people').value='';
+ const name = document.getElementById("nom").value.trim();
+
+ const people = document.getElementById("people")
+  .value.split(",")
+  .map(x=>x.trim())
+  .filter(Boolean);
+
+ if(!name || !people.length){
+  alert("Заполни оба поля!");
+  return;
+ }
+
+ const id = "custom-" + crypto.randomUUID();
+
+ data.push({
+  id:id,
+  name:name,
+  people:people
+ });
+
+ document.getElementById("nom").value = "";
+ document.getElementById("people").value = "";
+
  save();
 }
 
 checkRegistration();
 render();
+loadVotes();
+loadSuggestions();
+
+// Обновляем результаты и предложения периодически
+setInterval(()=>{
+ loadVotes();
+ loadSuggestions();
+},15000);
+
 </script>
 </body>
 </html>
-
